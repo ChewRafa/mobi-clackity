@@ -23,13 +23,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -135,7 +138,15 @@ fun DiceRollerScreen(
             onIncrement = viewModel::increment
         )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
+
+        ModifierWidget(
+            modifier = state.modifier,
+            onIncrement = viewModel::incrementModifier,
+            onDecrement = viewModel::decrementModifier
+        )
+
+        Spacer(Modifier.height(12.dp))
 
         ActionButtons(
             onRoll = viewModel::roll,
@@ -392,6 +403,61 @@ private fun DiceFace(
     }
 }
 
+/**
+ * Modifier widget showing a stepper for the dice roll modifier.
+ */
+@Composable
+private fun ModifierWidget(
+    modifier: Int,
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Modifier",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.width(16.dp))
+            IconButton(
+                onClick = onDecrement,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(Icons.Default.Remove, contentDescription = "Decrease modifier", modifier = Modifier.size(24.dp))
+            }
+            Text(
+                text = when {
+                    modifier > 0 -> "+$modifier"
+                    modifier < 0 -> modifier.toString()
+                    else -> "0"
+                },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(64.dp),
+                textAlign = TextAlign.Center
+            )
+            IconButton(
+                onClick = onIncrement,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Increase modifier", modifier = Modifier.size(24.dp))
+            }
+        }
+    }
+}
+
 // =============================================================================
 //  Action Buttons
 // =============================================================================
@@ -500,6 +566,15 @@ private fun HistoryItem(entry: RollEntry) {
                 Text(
                     text = "${type.label}: [${values.joinToString(", ")}]",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                )
+            }
+            if (entry.modifier != 0) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Modifier: ${if (entry.modifier > 0) "+" else ""}${entry.modifier}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                 )
             }

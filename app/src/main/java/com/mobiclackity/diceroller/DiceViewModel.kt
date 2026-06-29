@@ -36,6 +36,7 @@ enum class DieType(val sides: Int, val label: String) {
  */
 data class DiceUiState(
     val quantities: Map<DieType, Int> = DieType.entries.associateWith { 0 },
+    val modifier: Int = 0,
     val isRolling: Boolean = false,
     val currentResults: Map<DieType, List<Int>> = emptyMap(),
     val total: Int = 0,
@@ -54,6 +55,7 @@ data class RollEntry(
     val formula: String,
     val breakdowns: String,
     val results: Map<DieType, List<Int>>,
+    val modifier: Int,
     val total: Int,
     val timestamp: Long = System.currentTimeMillis()
 )
@@ -85,6 +87,18 @@ class DiceViewModel : ViewModel() {
         }
     }
 
+    fun incrementModifier() {
+        _state.update { current ->
+            current.copy(modifier = current.modifier + 1)
+        }
+    }
+
+    fun decrementModifier() {
+        _state.update { current ->
+            current.copy(modifier = current.modifier - 1)
+        }
+    }
+
     // -----------------------------------------------------------------------
     //  Roll action
     // -----------------------------------------------------------------------
@@ -112,7 +126,8 @@ class DiceViewModel : ViewModel() {
             List(count) { Random.nextInt(1, type.sides + 1) }
         }
 
-        val total = results.values.flatten().sum()
+        val diceTotal = results.values.flatten().sum()
+        val total = diceTotal + currentState.modifier
 
         // Emit rolling state — UI will observe this and start the animation.
         _state.update { current ->
@@ -129,9 +144,10 @@ class DiceViewModel : ViewModel() {
             delay(800L)
             _state.update { current ->
                 val entry = RollEntry(
-                    formula = buildFormula(results),
+                    formula = buildFormula(results, currentState.modifier),
                     breakdowns = buildBreakdowns(results),
                     results = results,
+                    modifier = currentState.modifier,
                     total = total
                 )
                 current.copy(
@@ -150,6 +166,7 @@ class DiceViewModel : ViewModel() {
         _state.update { current ->
             current.copy(
                 quantities = DieType.entries.associateWith { 0 },
+                modifier = 0,
                 currentResults = emptyMap(),
                 total = 0,
                 isRolling = false
@@ -161,10 +178,14 @@ class DiceViewModel : ViewModel() {
     //  Formatting helpers
     // -----------------------------------------------------------------------
 
-    private fun buildFormula(results: Map<DieType, List<Int>>): String =
-        results.filter { it.value.isNotEmpty() }
+    private fun buildFormula(results: Map<DieType, List<Int>>, modifier: Int): String {
+        val diceFormula = results.filter { it.value.isNotEmpty() }
             .map { (type, values) -> "${values.size}${type.label}" }
             .joinToString(" + ")
+        return if (modifier != 0) {
+            "$diceFormula ${if (modifier > 0) "+" else ""}$modifier"
+        } else diceFormula
+    }
 
     private fun buildBreakdowns(results: Map<DieType, List<Int>>): String =
         results.filter { it.value.isNotEmpty() }
