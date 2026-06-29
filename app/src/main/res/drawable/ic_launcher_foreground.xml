@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Full hexagon base (white) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,10 L92,32 L92,76 L54,98 L16,76 L16,32 Z" />
+
+    <!-- Shadow facets (bottom-right, bottom, bottom-left) — 50% white = light gray -->
+    <path
+        android:fillColor="#80FFFFFF"
+        android:pathData="M54,54 L92,76 L54,98 Z" />
+    <path
+        android:fillColor="#80FFFFFF"
+        android:pathData="M54,54 L54,98 L16,76 Z" />
+    <path
+        android:fillColor="#80FFFFFF"
+        android:pathData="M54,54 L16,76 L16,32 Z" />
+
+    <!-- D20 facet lines radiating from center -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:pathData="M54,54 L54,10 M54,54 L92,32 M54,54 L92,76 M54,54 L54,98 M54,54 L16,76 M54,54 L16,32" />
+
+    <!-- Hexagon outline -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.5"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,10 L92,32 L92,76 L54,98 L16,76 L16,32 Z" />
+</vector>

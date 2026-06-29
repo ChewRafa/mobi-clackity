@@ -120,7 +120,7 @@ fun DiceRollerScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "D&D Dice Roller",
+            text = "Clackity Dice",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold
         )
@@ -477,34 +477,32 @@ private fun ResultsBanner(
 // =============================================================================
 
 /**
- * A single card in the roll history list showing formula, breakdown, and total.
+ * A single card in the roll history list, styled like the live results
+ * banner but using gray tones instead of purple.
  */
 @Composable
 private fun HistoryItem(entry: RollEntry) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
         )
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = entry.formula,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = entry.breakdowns,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(2.dp))
+        Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = "Total: ${entry.total}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(Modifier.height(6.dp))
+            entry.results.filter { it.value.isNotEmpty() }.forEach { (type, values) ->
+                Text(
+                    text = "${type.label}: [${values.joinToString(", ")}]",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                )
+            }
         }
     }
 }

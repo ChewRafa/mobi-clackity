@@ -53,6 +53,7 @@ data class DiceUiState(
 data class RollEntry(
     val formula: String,
     val breakdowns: String,
+    val results: Map<DieType, List<Int>>,
     val total: Int,
     val timestamp: Long = System.currentTimeMillis()
 )
@@ -130,6 +131,7 @@ class DiceViewModel : ViewModel() {
                 val entry = RollEntry(
                     formula = buildFormula(results),
                     breakdowns = buildBreakdowns(results),
+                    results = results,
                     total = total
                 )
                 current.copy(
