@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,16 +23,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -134,15 +132,17 @@ fun DiceRollerScreen(
             isRolling = state.isRolling,
             animationProgress = animationProgress.value,
             displayValues = displayValues,
-            onIncrement = viewModel::increment,
-            onDecrement = viewModel::decrement
+            onIncrement = viewModel::increment
         )
 
         Spacer(Modifier.height(20.dp))
 
         ActionButtons(
             onRoll = viewModel::roll,
-            onClear = viewModel::clear,
+            onClear = {
+                viewModel.clear()
+                displayValues = emptyMap()
+            },
             isRolling = state.isRolling,
             hasActiveDice = state.quantities.any { it.value > 0 }
         )
@@ -196,11 +196,9 @@ private fun DiceSelectionGrid(
     isRolling: Boolean,
     animationProgress: Float,
     displayValues: Map<DieType, List<Int>>,
-    onIncrement: (DieType) -> Unit,
-    onDecrement: (DieType) -> Unit
+    onIncrement: (DieType) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Row 1: D4, D6, D8, D10
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -216,18 +214,17 @@ private fun DiceSelectionGrid(
                     animationProgress = animationProgress,
                     value = value,
                     modifier = Modifier.weight(1f),
-                    onIncrement = { onIncrement(type) },
-                    onDecrement = { onDecrement(type) }
+                    onIncrement = { onIncrement(type) }
                 )
             }
         }
 
-        // Row 2: D12, D20, D100 (centred with an empty spacer filling the 4th slot)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            DieType.entries.drop(4).forEach { type ->
+            val remaining = DieType.entries.drop(4)
+            remaining.forEach { type ->
                 val value = displayValues[type]?.let { vals ->
                     if (vals.isNotEmpty()) vals.sum().toString() else ""
                 } ?: ""
@@ -238,12 +235,12 @@ private fun DiceSelectionGrid(
                     animationProgress = animationProgress,
                     value = value,
                     modifier = Modifier.weight(1f),
-                    onIncrement = { onIncrement(type) },
-                    onDecrement = { onDecrement(type) }
+                    onIncrement = { onIncrement(type) }
                 )
             }
-            // Empty spacer to maintain alignment with the 4-column grid above
-            Spacer(Modifier.weight(1f))
+            if (remaining.size < 4) {
+                Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -253,8 +250,11 @@ private fun DiceSelectionGrid(
 // =============================================================================
 
 /**
- * A single die card showing the geometric silhouette, a quantity stepper,
+ * A single die card showing the geometric silhouette, quantity count,
  * and — during/after a roll — the computed value.
+ *
+ * Tap the die face to increment the quantity. Use the Clear button
+ * to reset all dice back to zero.
  *
  * Animation behaviour:
  *  - **Rotation**: Z-axis spin proportional to [animationProgress] (0 → 1080°).
@@ -270,16 +270,10 @@ private fun DieSelectorCard(
     animationProgress: Float,
     value: String,
     modifier: Modifier = Modifier,
-    onIncrement: () -> Unit,
-    onDecrement: () -> Unit
+    onIncrement: () -> Unit
 ) {
-    // 3 full Z-axis rotations over the animation window.
     val rotation = if (isRolling) animationProgress * 1080f else 0f
 
-    // Sine bounce: 6 complete cycles (0→1→0→1→… →0) across the 800 ms window.
-    // sin(0) = 0  → scale = 1.0
-    // sin(PI/2) → scale = 1.15 (peak)
-    // sin(3PI/2) → scale = 0.85 (trough)
     val bounceScale = 1f + 0.15f * sin(animationProgress.toDouble() * PI * 6).toFloat()
     val scale = if (isRolling) bounceScale else 1f
 
@@ -299,7 +293,6 @@ private fun DieSelectorCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(6.dp)
         ) {
-            // Animated die face
             Box(
                 modifier = Modifier
                     .size(62.dp)
@@ -309,7 +302,11 @@ private fun DieSelectorCard(
                         scaleY = scale
                         rotationX = if (isRolling) animationProgress * 45f else 0f
                         rotationY = if (isRolling) animationProgress * 30f else 0f
-                    },
+                    }
+                    .then(
+                        if (!isRolling) Modifier.clickable { onIncrement() }
+                        else Modifier
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 DiceFace(
@@ -320,45 +317,16 @@ private fun DieSelectorCard(
                 )
             }
 
-            // Quantity stepper
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                IconButton(
-                    onClick = onDecrement,
-                    enabled = !isRolling && quantity > 0,
-                    modifier = Modifier.size(26.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Remove,
-                        contentDescription = "Decrease ${type.label}",
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Text(
-                    text = quantity.toString(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.width(20.dp),
-                    textAlign = TextAlign.Center
-                )
-                IconButton(
-                    onClick = onIncrement,
-                    enabled = !isRolling,
-                    modifier = Modifier.size(26.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = "Increase ${type.label}",
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
+            Text(
+                text = quantity.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
 
             Text(
                 text = type.label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -412,11 +380,10 @@ private fun DiceFace(
             }
         }
 
-        // Die value text (empty string when quantity == 0)
         if (value.isNotEmpty()) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 textAlign = TextAlign.Center
@@ -430,7 +397,7 @@ private fun DiceFace(
 // =============================================================================
 
 /**
- * Row containing the ROLL and CLEAR buttons.
+ * Stacked ROLL and CLEAR buttons.
  */
 @Composable
 private fun ActionButtons(
@@ -439,14 +406,14 @@ private fun ActionButtons(
     isRolling: Boolean,
     hasActiveDice: Boolean
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Button(
             onClick = onRoll,
             enabled = !isRolling && hasActiveDice,
-            modifier = Modifier.weight(1f).height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary
             )
@@ -459,7 +426,7 @@ private fun ActionButtons(
         OutlinedButton(
             onClick = onClear,
             enabled = !isRolling,
-            modifier = Modifier.weight(0.5f).height(52.dp)
+            modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(4.dp))

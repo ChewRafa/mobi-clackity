@@ -15,6 +15,7 @@ import kotlin.random.Random
  * Each enum value defines its side count and display label.
  */
 enum class DieType(val sides: Int, val label: String) {
+    D2(2, "D2"),
     D4(4, "D4"),
     D6(6, "D6"),
     D8(8, "D8"),
@@ -62,7 +63,6 @@ data class RollEntry(
  * Public API:
  *  - [state]       — Observable [StateFlow] emitting [DiceUiState].
  *  - [increment]   — Increase quantity for a die type by 1.
- *  - [decrement]   — Decrease quantity for a die type by 1 (min 0).
  *  - [roll]        — Roll all currently selected dice with an 800ms animation window.
  *  - [clear]       — Reset all quantities to zero and clear current results.
  */
@@ -80,16 +80,6 @@ class DiceViewModel : ViewModel() {
             val currentQ = current.quantities[type] ?: 0
             current.copy(
                 quantities = current.quantities + (type to currentQ + 1)
-            )
-        }
-    }
-
-    fun decrement(type: DieType) {
-        _state.update { current ->
-            val currentQ = current.quantities[type] ?: 0
-            if (currentQ <= 0) return@update current
-            current.copy(
-                quantities = current.quantities + (type to currentQ - 1)
             )
         }
     }

@@ -17,20 +17,21 @@ import kotlin.math.sin
  *   each vertex is at angle = startAngle + i * (2*PI/N).
  *   The path is built by calling lineTo() for each successive vertex.
  *
- * D4  → Equilateral Triangle  (3 vertices, point-up)
- * D6  → Square               (4 vertices, point-up diamond)
- * D8  → Regular Octagon      (8 vertices)
- * D10 → Regular Decagon      (10 vertices)
- * D12 → Regular Dodecagon    (12 vertices)
- * D20 → Regular Hexagon      (6 vertices — 2D silhouette of an icosahedron)
- * D100 → Perfect Circle       (drawn via addOval)
+ * D2  → Perfect Circle          (drawn via addOval — same as D100)
+ * D4  → Equilateral Triangle   (3 vertices, point-up)
+ * D6  → Regular Square         (4 vertices, axis-aligned)
+ * D8  → Diamond / Point-up Square  (4 vertices, rotated 45°)
+ * D10 → Regular Decagon        (10 vertices)
+ * D12 → Regular Pentagon       (5 vertices)
+ * D20 → Regular Hexagon        (6 vertices — 2D silhouette of an icosahedron)
+ * D100 → Perfect Circle         (drawn via addOval)
  */
 fun DieType.buildPath(size: Size): Path {
     val cx = size.width / 2f
     val cy = size.height / 2f
     val radius = minOf(size.width, size.height) / 2f * 0.80f
 
-    if (this == DieType.D100) {
+    if (this == DieType.D100 || this == DieType.D2) {
         return Path().apply {
             addOval(
                 Rect(
@@ -44,16 +45,19 @@ fun DieType.buildPath(size: Size): Path {
     val sides = when (this) {
         DieType.D4 -> 3
         DieType.D6 -> 4
-        DieType.D8 -> 8
+        DieType.D8 -> 4
         DieType.D10 -> 10
-        DieType.D12 -> 12
+        DieType.D12 -> 5
         DieType.D20 -> 6
         else -> 0
     }
 
+    val startAngle = when (this) {
+        DieType.D6 -> -PI / 4.0
+        else -> -PI / 2.0
+    }
+
     return Path().apply {
-        // Start at the top center (-PI/2) for a point-up polygon
-        val startAngle = -PI / 2.0
         for (i in 0 until sides) {
             val angle = startAngle + i * (2.0 * PI / sides)
             val x = (cx + radius * cos(angle)).toFloat()
@@ -68,6 +72,7 @@ fun DieType.buildPath(size: Size): Path {
  * Distinguishable fill color for each die type.
  */
 fun DieType.dieColor(): Color = when (this) {
+    DieType.D2 -> Color(0xFFFDD835)   // Gold
     DieType.D4 -> Color(0xFFE53935)   // Red
     DieType.D6 -> Color(0xFF1E88E5)   // Blue
     DieType.D8 -> Color(0xFF43A047)   // Green
@@ -82,6 +87,7 @@ fun DieType.dieColor(): Color = when (this) {
  * This gives a subtle edge-highlight / pip effect on the geometric face.
  */
 fun DieType.accentColor(): Color = when (this) {
+    DieType.D2 -> Color(0xFFFFF9C4)   // Light Gold
     DieType.D4 -> Color(0xFFEF9A9A)
     DieType.D6 -> Color(0xFF90CAF9)
     DieType.D8 -> Color(0xFFA5D6A7)
@@ -99,7 +105,7 @@ fun DieType.buildInnerPath(size: Size): Path {
     val cy = size.height / 2f
     val radius = minOf(size.width, size.height) / 2f * 0.50f
 
-    if (this == DieType.D100) {
+    if (this == DieType.D100 || this == DieType.D2) {
         return Path().apply {
             addOval(
                 Rect(
@@ -113,15 +119,19 @@ fun DieType.buildInnerPath(size: Size): Path {
     val sides = when (this) {
         DieType.D4 -> 3
         DieType.D6 -> 4
-        DieType.D8 -> 8
+        DieType.D8 -> 4
         DieType.D10 -> 10
-        DieType.D12 -> 12
+        DieType.D12 -> 5
         DieType.D20 -> 6
         else -> 0
     }
 
+    val startAngle = when (this) {
+        DieType.D6 -> -PI / 4.0
+        else -> -PI / 2.0
+    }
+
     return Path().apply {
-        val startAngle = -PI / 2.0
         for (i in 0 until sides) {
             val angle = startAngle + i * (2.0 * PI / sides)
             val x = (cx + radius * cos(angle)).toFloat()

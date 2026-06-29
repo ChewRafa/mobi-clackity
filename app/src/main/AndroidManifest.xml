@@ -3,7 +3,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="D&amp;D Dice Roller"
+        android:label="MobiClackity Dice"
         android:supportsRtl="true"
         android:theme="@style/Theme.DiceRoller">
 
