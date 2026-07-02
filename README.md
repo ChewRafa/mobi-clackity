@@ -7,6 +7,7 @@ A lightweight Android dice roller app for D&D and other tabletop RPGs, built wit
 - **7 standard D&D dice**: D4, D6, D8, D10, D12, D20, D100.
 - **Per-die quantity selector**: increment/decrement controls for each die type.
 - **Animated roll**: geometric die-face rendering with a brief animation window.
+- **Roll sound effects**: single-die and multi-die audio cues via SoundPool.
 - **Result breakdown**: per-die values and grand total.
 - **Roll history**: chronological log of past rolls (newest first).
 - **Edge-to-edge**: immersive display with transparent system bars.
@@ -44,6 +45,7 @@ com.mobiclackity.diceroller
 
 - **State**: single `DiceUiState` data class exposed via `StateFlow` from `DiceViewModel`.
 - **Animation**: Compose `Animatable` driven by the ViewModel's `isRolling` flag.
+- **Sound**: audio playback managed via `SoundPool` in `DiceViewModel` using `AndroidViewModel` for application context.
 - **Rendering**: custom `Canvas` composable drawing regular-polygon paths for each die face.
 
 ## Tech Stack
