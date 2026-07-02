@@ -618,7 +618,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         },
         text = {
             Column {
-                Text(
+                Text(   
                     text = "A dice roller for tabletop RPGs.",
                     style = MaterialTheme.typography.bodyLarge
                 )

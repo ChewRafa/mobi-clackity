@@ -80,6 +80,8 @@ class DiceViewModel(application: Application) : AndroidViewModel(application) {
     private val soundPool: SoundPool
     private var dieSoundId = 0
     private var diceSoundId = 0
+    private var criticalHitSoundId = 0
+    private var quackSoundId = 0
 
     init {
         val attrs = AudioAttributes.Builder()
@@ -87,11 +89,13 @@ class DiceViewModel(application: Application) : AndroidViewModel(application) {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         soundPool = SoundPool.Builder()
-            .setMaxStreams(2)
+            .setMaxStreams(4)
             .setAudioAttributes(attrs)
             .build()
         dieSoundId = soundPool.load(application, R.raw.die_roll, 1)
         diceSoundId = soundPool.load(application, R.raw.dice_roll, 1)
+        criticalHitSoundId = soundPool.load(application, R.raw.critical_hit, 1)
+        quackSoundId = soundPool.load(application, R.raw.quack, 1)
     }
 
     override fun onCleared() {
@@ -173,6 +177,17 @@ class DiceViewModel(application: Application) : AndroidViewModel(application) {
         // persist to history.
         viewModelScope.launch {
             delay(800L)
+
+            val d20Results = results[DieType.D20]
+            if (d20Results != null) {
+                if (d20Results.any { it == 20 }) {
+                    soundPool.play(criticalHitSoundId, 1f, 1f, 1, 0, 1f)
+                }
+                if (d20Results.any { it == 1 }) {
+                    soundPool.play(quackSoundId, 1f, 1f, 1, 0, 1f)
+                }
+            }
+
             _state.update { current ->
                 val entry = RollEntry(
                     formula = buildFormula(results, currentState.modifier),
