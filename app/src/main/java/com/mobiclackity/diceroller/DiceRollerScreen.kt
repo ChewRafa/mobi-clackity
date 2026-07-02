@@ -3,7 +3,7 @@ package com.mobiclackity.diceroller
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.EaseInBounce
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -25,8 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -36,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -75,6 +78,8 @@ fun DiceRollerScreen(
     val state by viewModel.state.collectAsState()
 
     // -- Animation state -------------------------------------------------------
+    var showAboutDialog by remember { mutableStateOf(false) }
+
     // Animatable drives the roll progress from 0f → 1f over 800ms.
     // The ViewModel's delay(800L) keeps isRolling = true for the same duration,
     // so the animation and state transition are synchronised.
@@ -85,7 +90,7 @@ fun DiceRollerScreen(
             animationProgress.snapTo(0f)
             animationProgress.animateTo(
                 1f,
-                animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 800, easing = EaseInBounce)
             )
         } else {
             animationProgress.snapTo(0f)
@@ -119,14 +124,28 @@ fun DiceRollerScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(30.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = "Clackity Dice",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Clackity Dice",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.width(8.dp))
+            IconButton(onClick = { showAboutDialog = true }) {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = "About",
+                    tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                )
+            }
+        }
 
         Spacer(Modifier.height(16.dp))
 
@@ -188,6 +207,10 @@ fun DiceRollerScreen(
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+
+    if (showAboutDialog) {
+        AboutDialog(onDismiss = { showAboutDialog = false })
     }
 }
 
@@ -580,4 +603,39 @@ private fun HistoryItem(entry: RollEntry) {
             }
         }
     }
+}
+
+// =============================================================================
+//  About Dialog
+// =============================================================================
+
+@Composable
+private fun AboutDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("About Clackity Dice", fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column {
+                Text(
+                    text = "A dice roller for tabletop RPGs.",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Version 1.0")
+                Spacer(Modifier.height(8.dp))
+                Text("© 2026 ChewRafaDev")
+                Spacer(Modifier.height(8.dp))
+                Text("License: MIT")
+                Spacer(Modifier.height(8.dp))
+                Text("codeberg.org/chewrafa/mobi-clackity")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }
