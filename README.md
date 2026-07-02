@@ -1,4 +1,4 @@
-# mobiClackity — D&D Dice Roller
+# Clackity Dice — D&D Dice Roller
 
 A lightweight Android dice roller app for D&D and other tabletop RPGs, built with Jetpack Compose and Material 3.
 
