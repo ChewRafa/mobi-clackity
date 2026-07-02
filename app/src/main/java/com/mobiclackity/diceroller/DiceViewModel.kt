@@ -1,6 +1,9 @@
 package com.mobiclackity.diceroller
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.media.AudioAttributes
+import android.media.SoundPool
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,10 +72,32 @@ data class RollEntry(
  *  - [roll]        — Roll all currently selected dice with an 800ms animation window.
  *  - [clear]       — Reset all quantities to zero and clear current results.
  */
-class DiceViewModel : ViewModel() {
+class DiceViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(DiceUiState())
     val state: StateFlow<DiceUiState> = _state.asStateFlow()
+
+    private val soundPool: SoundPool
+    private var dieSoundId = 0
+    private var diceSoundId = 0
+
+    init {
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        soundPool = SoundPool.Builder()
+            .setMaxStreams(2)
+            .setAudioAttributes(attrs)
+            .build()
+        dieSoundId = soundPool.load(application, R.raw.die_roll, 1)
+        diceSoundId = soundPool.load(application, R.raw.dice_roll, 1)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        soundPool.release()
+    }
 
     // -----------------------------------------------------------------------
     //  Quantity mutations
@@ -119,6 +144,12 @@ class DiceViewModel : ViewModel() {
         val currentState = _state.value
         val activeDice = currentState.quantities.filter { it.value > 0 }
         if (activeDice.isEmpty()) return
+
+        val totalDieCount = activeDice.values.sum()
+        val soundId = if (totalDieCount == 1) dieSoundId else diceSoundId
+        if (soundId != 0) {
+            soundPool.play(soundId, 1f, 1f, 1, 0, 1f)
+        }
 
         // Pre-compute every die value so final results are deterministic
         // before the animation even starts.
