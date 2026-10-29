@@ -4,12 +4,13 @@ A lightweight Android dice roller app for D&D and other tabletop RPGs, built wit
 
 ## Features
 
-- **7 standard D&D dice**: D4, D6, D8, D10, D12, D20, D100.
-- **Per-die quantity selector**: increment/decrement controls for each die type.
+- **8 tabletop dice**: D2, D4, D6, D8, D10, D12, D20, and D100.
+- **Per-die quantity selector**: increment and decrement controls for each die type, up to 20.
+- **Roll modifier**: a +/- stepper added to the dice total and shown on the result.
 - **Animated roll**: geometric die-face rendering with a brief animation window.
-- **Roll sound effects**: single-die and multi-die audio cues via SoundPool.
-- **Result breakdown**: per-die values and grand total.
-- **Roll history**: chronological log of past rolls (newest first).
+- **Roll sound effects**: single-die, multi-die, natural 20, and D20 natural 1 cues via SoundPool.
+- **Result breakdown**: per-die values, modifier, and grand total.
+- **Roll history**: chronological log of past rolls (newest first), including the roll formula.
 - **Edge-to-edge**: immersive display with transparent system bars.
 
 ## Prerequisites
@@ -38,7 +39,8 @@ The Gradle wrapper is committed — you don't need a pre-installed Gradle.
 ```
 com.mobiclackity.diceroller
 ├── MainActivity.kt         Entry point, sets up Material 3 theme
-├── DiceViewModel.kt        ViewModel: state management, roll logic, history
+├── DiceViewModel.kt        ViewModel: animation timing and roll sounds
+├── DiceSession.kt          Selection, totals, and roll history
 ├── DiceRollerScreen.kt     Composable UI: selectors, roll button, results, history
 └── DiceShapes.kt           Geometric die paths, colors, and pip decorations
 ```

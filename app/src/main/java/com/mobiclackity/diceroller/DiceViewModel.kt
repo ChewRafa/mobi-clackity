@@ -5,13 +5,11 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.random.Random
+import java.util.Collections
 
 /**
  * Standard D&D dice types used in the application.
@@ -32,9 +30,10 @@ enum class DieType(val sides: Int, val label: String) {
  * Represents the complete UI state for the dice roller screen.
  *
  * @property quantities     Current count of each die type selected by the user.
- * @property isRolling      True while the roll animation is active (≈800ms).
+ * @property modifier       Flat bonus or penalty added to the dice total.
+ * @property isRolling      True while the roll animation is active.
  * @property currentResults Final random values generated for the current roll.
- * @property total          Sum of all individual die values in the current roll.
+ * @property total          Sum of all individual die values plus [modifier].
  * @property history        Chronological list of past roll entries (newest first).
  */
 data class DiceUiState(
@@ -49,14 +48,14 @@ data class DiceUiState(
 /**
  * A single entry in the roll history log.
  *
- * @property formula     Human-readable formula, e.g. "2d6 + 1d20".
- * @property breakdowns  Individual die results, e.g. "D6: [4, 2] | D20: [17]".
- * @property total       Grand total sum of all dice in this roll.
- * @property timestamp   Millis since epoch for ordering purposes.
+ * @property formula    Human-readable formula, e.g. "2D6 + 1D20 + 3".
+ * @property results    Individual faces for each die type that was rolled.
+ * @property modifier   Modifier applied to this roll.
+ * @property total      Grand total of all dice plus [modifier].
+ * @property timestamp  Millis since epoch when the roll was recorded.
  */
 data class RollEntry(
     val formula: String,
-    val breakdowns: String,
     val results: Map<DieType, List<Int>>,
     val modifier: Int,
     val total: Int,
@@ -64,24 +63,27 @@ data class RollEntry(
 )
 
 /**
- * ViewModel managing dice selection, rolling logic, animation state, and history.
+ * ViewModel managing dice selection, rolling, animation timing, sound, and history.
  *
  * Public API:
- *  - [state]       — Observable [StateFlow] emitting [DiceUiState].
- *  - [increment]   — Increase quantity for a die type by 1.
- *  - [roll]        — Roll all currently selected dice with an 800ms animation window.
- *  - [clear]       — Reset all quantities to zero and clear current results.
+ *  - [state]              — Observable [StateFlow] emitting [DiceUiState].
+ *  - [increment]          — Increase quantity for a die type by 1, up to [MAX_DICE_PER_TYPE].
+ *  - [decrement]          — Decrease quantity for a die type by 1, floored at 0.
+ *  - [roll]               — Roll all currently selected dice.
+ *  - [clear]              — Reset quantities, modifier, and the in-progress roll.
  */
 class DiceViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val _state = MutableStateFlow(DiceUiState())
-    val state: StateFlow<DiceUiState> = _state.asStateFlow()
+    private val session = DiceSession()
+    val state: StateFlow<DiceUiState> = session.state
 
     private val soundPool: SoundPool
+    private val loadedSoundIds = Collections.synchronizedSet(mutableSetOf<Int>())
     private var dieSoundId = 0
     private var diceSoundId = 0
     private var criticalHitSoundId = 0
     private var quackSoundId = 0
+    private var rollJob: Job? = null
 
     init {
         val attrs = AudioAttributes.Builder()
@@ -92,6 +94,9 @@ class DiceViewModel(application: Application) : AndroidViewModel(application) {
             .setMaxStreams(4)
             .setAudioAttributes(attrs)
             .build()
+        soundPool.setOnLoadCompleteListener { _, sampleId, status ->
+            if (status == 0) loadedSoundIds.add(sampleId)
+        }
         dieSoundId = soundPool.load(application, R.raw.die_roll, 1)
         diceSoundId = soundPool.load(application, R.raw.dice_roll, 1)
         criticalHitSoundId = soundPool.load(application, R.raw.critical_hit, 1)
@@ -99,142 +104,63 @@ class DiceViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        rollJob?.cancel()
         super.onCleared()
         soundPool.release()
     }
 
-    // -----------------------------------------------------------------------
-    //  Quantity mutations
-    // -----------------------------------------------------------------------
+    fun increment(type: DieType) = session.increment(type)
 
-    fun increment(type: DieType) {
-        _state.update { current ->
-            val currentQ = current.quantities[type] ?: 0
-            current.copy(
-                quantities = current.quantities + (type to currentQ + 1)
-            )
-        }
-    }
+    fun decrement(type: DieType) = session.decrement(type)
 
-    fun incrementModifier() {
-        _state.update { current ->
-            current.copy(modifier = current.modifier + 1)
-        }
-    }
+    fun incrementModifier() = session.incrementModifier()
 
-    fun decrementModifier() {
-        _state.update { current ->
-            current.copy(modifier = current.modifier - 1)
-        }
-    }
-
-    // -----------------------------------------------------------------------
-    //  Roll action
-    // -----------------------------------------------------------------------
+    fun decrementModifier() = session.decrementModifier()
 
     /**
      * Rolls all active dice (quantity > 0).
      *
-     * 1. Generates the final random results immediately.
-     * 2. Sets [isRolling] to true so the UI can drive the animation.
-     * 3. After an 800 ms delay (matching the animation duration),
-     *    finalises the state and appends the [RollEntry] to history.
-     *
-     * The animation itself is handled entirely in the Compose layer
-     * (see [DiceRollerScreen]) — the ViewModel only acts as the
-     * source-of-truth for timing.
+     * Final faces are chosen immediately. The UI animates for [ROLL_ANIMATION_MILLIS],
+     * then the same delay records the roll. [clear] cancels that work so a discarded
+     * roll is not appended to history.
      */
     fun roll() {
-        val currentState = _state.value
-        val activeDice = currentState.quantities.filter { it.value > 0 }
-        if (activeDice.isEmpty()) return
-
-        val totalDieCount = activeDice.values.sum()
-        val soundId = if (totalDieCount == 1) dieSoundId else diceSoundId
-        if (soundId != 0) {
-            soundPool.play(soundId, 1f, 1f, 1, 0, 1f)
-        }
-
-        // Pre-compute every die value so final results are deterministic
-        // before the animation even starts.
-        val results = activeDice.mapValues { (type, count) ->
-            List(count) { Random.nextInt(1, type.sides + 1) }
-        }
-
-        val diceTotal = results.values.flatten().sum()
-        val total = diceTotal + currentState.modifier
-
-        // Emit rolling state — UI will observe this and start the animation.
-        _state.update { current ->
-            current.copy(
-                isRolling = true,
-                currentResults = results,
-                total = total
-            )
-        }
-
-        // After the animation window elapses, settle on final values and
-        // persist to history.
-        viewModelScope.launch {
-            delay(800L)
-
-            val d20Results = results[DieType.D20]
-            if (d20Results != null) {
-                if (d20Results.any { it == 20 }) {
-                    soundPool.play(criticalHitSoundId, 1f, 1f, 1, 0, 1f)
-                }
-                if (d20Results.any { it == 1 }) {
-                    soundPool.play(quackSoundId, 1f, 1f, 1, 0, 1f)
-                }
+        val pending = session.beginRoll() ?: return
+        rollJob?.cancel()
+        rollJob = viewModelScope.launch {
+            launch {
+                val soundId = if (pending.dieCount == 1) dieSoundId else diceSoundId
+                awaitAndPlay(soundId)
             }
-
-            _state.update { current ->
-                val entry = RollEntry(
-                    formula = buildFormula(results, currentState.modifier),
-                    breakdowns = buildBreakdowns(results),
-                    results = results,
-                    modifier = currentState.modifier,
-                    total = total
-                )
-                current.copy(
-                    isRolling = false,
-                    history = listOf(entry) + current.history
-                )
-            }
+            delay(ROLL_ANIMATION_MILLIS.toLong())
+            val settled = session.finishRoll(pending.token) ?: return@launch
+            if (settled.hasNatural20) launch { awaitAndPlay(criticalHitSoundId) }
+            if (settled.hasNatural1) launch { awaitAndPlay(quackSoundId) }
         }
     }
 
-    // -----------------------------------------------------------------------
-    //  Clear action
-    // -----------------------------------------------------------------------
-
+    /**
+     * Resets quantities, the modifier, and the current result.
+     * An in-flight roll is cancelled and is not written to history.
+     */
     fun clear() {
-        _state.update { current ->
-            current.copy(
-                quantities = DieType.entries.associateWith { 0 },
-                modifier = 0,
-                currentResults = emptyMap(),
-                total = 0,
-                isRolling = false
-            )
+        rollJob?.cancel()
+        rollJob = null
+        session.clear()
+    }
+
+    private suspend fun awaitAndPlay(soundId: Int) {
+        if (soundId == 0) return
+        val deadline = System.nanoTime() + SOUND_LOAD_TIMEOUT_NANOS
+        while (soundId !in loadedSoundIds) {
+            if (System.nanoTime() >= deadline) return
+            delay(SOUND_LOAD_POLL_MILLIS)
         }
+        soundPool.play(soundId, 1f, 1f, 1, 0, 1f)
     }
 
-    // -----------------------------------------------------------------------
-    //  Formatting helpers
-    // -----------------------------------------------------------------------
-
-    private fun buildFormula(results: Map<DieType, List<Int>>, modifier: Int): String {
-        val diceFormula = results.filter { it.value.isNotEmpty() }
-            .map { (type, values) -> "${values.size}${type.label}" }
-            .joinToString(" + ")
-        return if (modifier != 0) {
-            "$diceFormula ${if (modifier > 0) "+" else ""}$modifier"
-        } else diceFormula
+    private companion object {
+        const val SOUND_LOAD_TIMEOUT_NANOS = 2_000_000_000L
+        const val SOUND_LOAD_POLL_MILLIS = 20L
     }
-
-    private fun buildBreakdowns(results: Map<DieType, List<Int>>): String =
-        results.filter { it.value.isNotEmpty() }
-            .map { (type, values) -> "${type.label}: [${values.joinToString(", ")}]" }
-            .joinToString(" | ")
 }

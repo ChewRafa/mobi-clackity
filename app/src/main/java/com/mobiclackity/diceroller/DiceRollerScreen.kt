@@ -87,9 +87,8 @@ fun DiceRollerScreen(
     // -- Animation state -------------------------------------------------------
     var showAboutDialog by remember { mutableStateOf(false) }
 
-    // Animatable drives the roll progress from 0f → 1f over 800ms.
-    // The ViewModel's delay(800L) keeps isRolling = true for the same duration,
-    // so the animation and state transition are synchronised.
+    // Animatable drives the roll progress from 0f → 1f over ROLL_ANIMATION_MILLIS.
+    // The ViewModel waits the same duration before recording history.
     val animationProgress = remember { Animatable(0f) }
 
     LaunchedEffect(state.isRolling) {
@@ -97,7 +96,10 @@ fun DiceRollerScreen(
             animationProgress.snapTo(0f)
             animationProgress.animateTo(
                 1f,
-                animationSpec = tween(durationMillis = 800, easing = EaseInBounce)
+                animationSpec = tween(
+                    durationMillis = ROLL_ANIMATION_MILLIS,
+                    easing = EaseInBounce
+                )
             )
         } else {
             animationProgress.snapTo(0f)
@@ -189,7 +191,8 @@ fun DiceRollerScreen(
             isRolling = state.isRolling,
             animationProgress = animationProgress.value,
             displayValues = displayValues,
-            onIncrement = viewModel::increment
+            onIncrement = viewModel::increment,
+            onDecrement = viewModel::decrement
         )
 
         Spacer(Modifier.height(12.dp))
@@ -221,7 +224,8 @@ fun DiceRollerScreen(
         ) {
             ResultsBanner(
                 results = state.currentResults,
-                total = state.total
+                total = state.total,
+                rollModifier = state.modifier
             )
         }
 
@@ -254,10 +258,9 @@ fun DiceRollerScreen(
 // =============================================================================
 
 /**
- * Displays all seven die types in a 4-column + 3-column grid layout.
+ * Displays all eight die types in two rows of four.
  *
- * Renders two rows inside a [Column]; the first row holds D4–D10,
- * the second holds D12–D100.
+ * The first row holds D2–D8, the second holds D10–D100.
  */
 @Composable
 private fun DiceSelectionGrid(
@@ -265,7 +268,8 @@ private fun DiceSelectionGrid(
     isRolling: Boolean,
     animationProgress: Float,
     displayValues: Map<DieType, List<Int>>,
-    onIncrement: (DieType) -> Unit
+    onIncrement: (DieType) -> Unit,
+    onDecrement: (DieType) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -283,7 +287,8 @@ private fun DiceSelectionGrid(
                     animationProgress = animationProgress,
                     value = value,
                     modifier = Modifier.weight(1f),
-                    onIncrement = { onIncrement(type) }
+                    onIncrement = { onIncrement(type) },
+                    onDecrement = { onDecrement(type) }
                 )
             }
         }
@@ -304,7 +309,8 @@ private fun DiceSelectionGrid(
                     animationProgress = animationProgress,
                     value = value,
                     modifier = Modifier.weight(1f),
-                    onIncrement = { onIncrement(type) }
+                    onIncrement = { onIncrement(type) },
+                    onDecrement = { onDecrement(type) }
                 )
             }
             if (remaining.size < 4) {
@@ -322,8 +328,8 @@ private fun DiceSelectionGrid(
  * A single die card showing the geometric silhouette, quantity count,
  * and — during/after a roll — the computed value.
  *
- * Tap the die face to increment the quantity. Use the Clear button
- * to reset all dice back to zero.
+ * Tap the die face or the plus control to add one, up to [MAX_DICE_PER_TYPE].
+ * The minus control removes one. Clear resets every die and the modifier.
  *
  * Animation behaviour:
  *  - **Rotation**: Z-axis spin proportional to [animationProgress] (0 → 1080°).
@@ -339,7 +345,8 @@ private fun DieSelectorCard(
     animationProgress: Float,
     value: String,
     modifier: Modifier = Modifier,
-    onIncrement: () -> Unit
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit
 ) {
     val rotation = if (isRolling) animationProgress * 1080f else 0f
 
@@ -373,8 +380,13 @@ private fun DieSelectorCard(
                         rotationY = if (isRolling) animationProgress * 30f else 0f
                     }
                     .then(
-                        if (!isRolling) Modifier.clickable { onIncrement() }
-                        else Modifier
+                        if (!isRolling && quantity < MAX_DICE_PER_TYPE) {
+                            Modifier.clickable(onClickLabel = "Add one ${type.label}") {
+                                onIncrement()
+                            }
+                        } else {
+                            Modifier
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -386,12 +398,37 @@ private fun DieSelectorCard(
                 )
             }
 
-            Text(
-                text = quantity.toString(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                val canDecrement = !isRolling && quantity > 0
+                val canIncrement = !isRolling && quantity < MAX_DICE_PER_TYPE
+                val controlTint = MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(
+                    Icons.Default.Remove,
+                    contentDescription = "Decrease ${type.label}",
+                    tint = controlTint.copy(alpha = if (canDecrement) 1f else 0.38f),
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clickable(enabled = canDecrement, onClick = onDecrement)
+                )
+                Text(
+                    text = quantity.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "Increase ${type.label}",
+                    tint = controlTint.copy(alpha = if (canIncrement) 1f else 0.38f),
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clickable(enabled = canIncrement, onClick = onIncrement)
+                )
+            }
 
             Text(
                 text = type.label,
@@ -569,7 +606,8 @@ private fun ActionButtons(
 @Composable
 private fun ResultsBanner(
     results: Map<DieType, List<Int>>,
-    total: Int
+    total: Int,
+    rollModifier: Int
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -589,6 +627,15 @@ private fun ResultsBanner(
                 Text(
                     text = "${type.label}: [${values.joinToString(", ")}]",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                )
+            }
+            if (rollModifier != 0) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Modifier: ${if (rollModifier > 0) "+" else ""}$rollModifier",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                 )
             }
@@ -619,20 +666,20 @@ private fun HistoryItem(entry: RollEntry) {
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (entry.formula.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = entry.formula,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Spacer(Modifier.height(6.dp))
             entry.results.filter { it.value.isNotEmpty() }.forEach { (type, values) ->
                 Text(
                     text = "${type.label}: [${values.joinToString(", ")}]",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                )
-            }
-            if (entry.modifier != 0) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Modifier: ${if (entry.modifier > 0) "+" else ""}${entry.modifier}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                 )
             }
@@ -658,7 +705,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Spacer(Modifier.height(12.dp))
-                Text("Version 1.0")
+                Text("Version ${BuildConfig.VERSION_NAME}")
                 Spacer(Modifier.height(8.dp))
                 Text("© 2026 ChewRafaDev")
                 Spacer(Modifier.height(8.dp))

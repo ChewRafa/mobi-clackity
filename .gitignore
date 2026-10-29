@@ -27,4 +27,10 @@ out/
 *.gif
 *.svg
 *.ico
+!app/src/main/res/**/*.png
+!app/src/main/res/**/*.jpg
+!app/src/main/res/**/*.jpeg
+!app/src/main/res/**/*.gif
+!app/src/main/res/**/*.svg
+!app/src/main/res/**/*.webp
 /nbproject/
